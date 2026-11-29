@@ -9,6 +9,10 @@ from .models import User
 from .serializers import LoginSerializer, MeSerializer
 
 
+def resolve_login_identifier(identifier):
+    return User.objects.filter(identifier=identifier).first() or User.objects.filter(email__iexact=identifier).first()
+
+
 def set_auth_cookies(response, tokens):
     response.set_cookie(
         "access",
@@ -33,11 +37,10 @@ class LoginView(APIView):
     def post(self, request):
         serializer = LoginSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        user = authenticate(
-            request,
-            username=serializer.validated_data["identifier"],
-            password=serializer.validated_data["password"],
-        )
+        user = resolve_login_identifier(serializer.validated_data["identifier"])
+        if user is None:
+            return Response({"detail": "Invalid credentials."}, status=status.HTTP_401_UNAUTHORIZED)
+        user = authenticate(request, username=user.username, password=serializer.validated_data["password"])
         if user is None:
             return Response({"detail": "Invalid credentials."}, status=status.HTTP_401_UNAUTHORIZED)
         if not user.is_active:
