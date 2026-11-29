@@ -10,6 +10,7 @@ export interface User {
   role: Role;
   role_display: string;
   department: number | null;
+  is_active: boolean;
 }
 
 export interface Department {
@@ -68,6 +69,15 @@ export interface Transcript {
   results: ResultRow[];
   gpa: string;
   cgpa: string;
+}
+
+export interface Enrollment {
+  id: number;
+  student: number;
+  student_identifier?: string;
+  course: number;
+  course_code?: string;
+  semester: number;
 }
 
 export interface ApprovalCourse extends Course {

@@ -1,4 +1,4 @@
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from django.db.models import Q
 from django.db import transaction
@@ -30,14 +30,24 @@ def compute_result_scores(ca_score, exam_score):
     return total, grade, point
 
 
+def parse_score(value, label):
+    if value is None or value == "":
+        return None
+    try:
+        score = Decimal(str(value))
+    except (InvalidOperation, TypeError, ValueError):
+        raise ValueError(f"{label} must be a number.")
+    if not 0 <= score <= (30 if label == "CA score" else 70):
+        raise ValueError(f"{label} must be between 0 and {30 if label == 'CA score' else 70}.")
+    return score
+
+
 @transaction.atomic
 def update_result_scores(result, ca_score, exam_score, changed_by):
     if result.status == Result.Status.PUBLISHED:
         raise ValueError("Published results are locked and cannot be changed.")
-    if ca_score is not None and not 0 <= ca_score <= 30:
-        raise ValueError("CA score must be between 0 and 30.")
-    if exam_score is not None and not 0 <= exam_score <= 70:
-        raise ValueError("Exam score must be between 0 and 70.")
+    ca_score = parse_score(ca_score, "CA score")
+    exam_score = parse_score(exam_score, "Exam score")
     old_ca = result.ca_score
     old_exam = result.exam_score
     total, grade, point = compute_result_scores(ca_score, exam_score)

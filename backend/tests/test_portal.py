@@ -118,7 +118,7 @@ def test_lecturer_cannot_read_other_course(lecturer, course, admin_user):
 
 
 def test_grading_and_audit_log(enrollment, lecturer):
-    result = Result.objects.create(enrollment=enrollment)
+    result = Result.objects.get(enrollment=enrollment)
     update_result_scores(result, Decimal("20"), Decimal("55"), lecturer)
     result.refresh_from_db()
     assert result.total_score == Decimal("75")
@@ -128,8 +128,10 @@ def test_grading_and_audit_log(enrollment, lecturer):
 
 
 def test_submit_then_publish_locks_results(enrollment, lecturer, admin_user):
-    result = Result.objects.create(enrollment=enrollment, ca_score=20, exam_score=50)
-    result.refresh_from_db()
+    result = Result.objects.get(enrollment=enrollment)
+    result.ca_score = 20
+    result.exam_score = 50
+    result.save()
     lecturer_client = auth_client(lecturer)
     response = lecturer_client.post(f"/api/lecturer/courses/{enrollment.course_id}/submit/")
     assert response.status_code == 200
@@ -143,21 +145,36 @@ def test_submit_then_publish_locks_results(enrollment, lecturer, admin_user):
 
 
 def test_gpa_and_cgpa_use_published_results(enrollment, admin_user):
-    Result.objects.create(
-        enrollment=enrollment,
-        ca_score=25,
-        exam_score=60,
-        total_score=85,
-        grade="A",
-        grade_point=Decimal("5.00"),
-        status=Result.Status.PUBLISHED,
-    )
+    result = Result.objects.get(enrollment=enrollment)
+    result.ca_score = 25
+    result.exam_score = 60
+    result.total_score = 85
+    result.grade = "A"
+    result.grade_point = Decimal("5.00")
+    result.status = Result.Status.PUBLISHED
+    result.save()
     assert gpa_for_student(enrollment.student) == Decimal("5.00")
     assert cgpa_for_student(enrollment.student, enrollment.semester) == Decimal("5.00")
 
 
+def test_csv_strings_are_normalized_and_graded(enrollment, lecturer):
+    result = Result.objects.get(enrollment=enrollment)
+    update_result_scores(result, "20", "55", lecturer)
+    result.refresh_from_db()
+    assert result.total_score == Decimal("75")
+    assert result.grade == "A"
+
+
+def test_enrollment_auto_creates_result(enrollment):
+    assert Result.objects.filter(enrollment=enrollment).count() == 1
+
+
 def test_student_only_sees_published_results(enrollment, student):
-    Result.objects.create(enrollment=enrollment, ca_score=10, exam_score=20, status=Result.Status.DRAFT)
+    result = Result.objects.get(enrollment=enrollment)
+    result.ca_score = 10
+    result.exam_score = 20
+    result.status = Result.Status.DRAFT
+    result.save()
     response = auth_client(student).get("/api/student/results/")
     assert response.status_code == 200
     assert response.json() == []
