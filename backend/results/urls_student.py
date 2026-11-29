@@ -7,7 +7,7 @@ from accounts.permissions import IsStudent
 from academics.models import Semester
 from .serializers import ResultSerializer
 from .services import cgpa_for_student, gpa_for_student
-from .views import StudentResultsView
+from .views import StudentResultsView, StudentSemestersView
 
 
 class StudentTranscriptView(APIView):
@@ -35,5 +35,6 @@ class StudentTranscriptView(APIView):
 
 urlpatterns = [
     path("results/", StudentResultsView.as_view(), name="student-results"),
+    path("semesters/", StudentSemestersView.as_view(), name="student-semesters"),
     path("transcript/", StudentTranscriptView.as_view(), name="student-transcript"),
 ]

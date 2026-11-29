@@ -1,14 +1,11 @@
-import csv
-import io
-
 from django.db import transaction
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from academics.models import Course
-from accounts.permissions import IsLecturer, IsStudent
+from academics.models import Course, Semester
+from accounts.permissions import IsLecturer, IsStudent, IsSuperAdmin
 
 from .models import Result
 from .serializers import BulkScoreUpdateSerializer, ResultSerializer
@@ -85,6 +82,9 @@ class LecturerUploadCSVView(APIView):
         if not upload:
             return Response({"detail": "CSV file is required."}, status=400)
         text = upload.read().decode("utf-8-sig")
+        import csv
+        import io
+
         reader = csv.DictReader(io.StringIO(text))
         required = {"student_identifier", "ca_score", "exam_score"}
         if not required.issubset(set(reader.fieldnames or [])):
@@ -103,12 +103,7 @@ class LecturerUploadCSVView(APIView):
                     errors.append({"row": row, "detail": "Student not enrolled in course."})
                     continue
                 try:
-                    update_result_scores(
-                        result,
-                        row["ca_score"],
-                        row["exam_score"],
-                        request.user,
-                    )
+                    update_result_scores(result, row["ca_score"], row["exam_score"], request.user)
                     updated += 1
                 except (ValueError, TypeError) as exc:
                     errors.append({"row": row, "detail": str(exc)})
@@ -140,6 +135,33 @@ class StudentResultsView(APIView):
         semester_id = request.query_params.get("semester_id")
         if semester_id:
             query = query.filter(enrollment__semester_id=semester_id)
-        from .serializers import ResultSerializer
-
         return Response(ResultSerializer(query, many=True).data)
+
+
+class StudentSemestersView(APIView):
+    permission_classes = [IsAuthenticated, IsStudent]
+
+    def get(self, request):
+        semesters = Semester.objects.select_related("session").all()
+        return Response(
+            [
+                {
+                    "id": semester.id,
+                    "session": semester.session_id,
+                    "session_name": semester.session.session,
+                    "name": semester.name,
+                    "is_active": semester.is_active,
+                }
+                for semester in semesters
+            ]
+        )
+
+
+class AdminPendingResultsView(APIView):
+    permission_classes = [IsAuthenticated, IsSuperAdmin]
+
+    def get(self, request):
+        results = Result.objects.filter(status=Result.Status.SUBMITTED).select_related(
+            "enrollment__course", "enrollment__student"
+        )
+        return Response(ResultSerializer(results, many=True).data)

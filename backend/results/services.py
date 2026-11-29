@@ -34,6 +34,10 @@ def compute_result_scores(ca_score, exam_score):
 def update_result_scores(result, ca_score, exam_score, changed_by):
     if result.status == Result.Status.PUBLISHED:
         raise ValueError("Published results are locked and cannot be changed.")
+    if ca_score is not None and not 0 <= ca_score <= 30:
+        raise ValueError("CA score must be between 0 and 30.")
+    if exam_score is not None and not 0 <= exam_score <= 70:
+        raise ValueError("Exam score must be between 0 and 70.")
     old_ca = result.ca_score
     old_exam = result.exam_score
     total, grade, point = compute_result_scores(ca_score, exam_score)
