@@ -1,6 +1,8 @@
 from decimal import Decimal
 
 import pytest
+from django.core import mail
+from django.test import override_settings
 from rest_framework.test import APIClient
 
 from academics.models import AcademicSession, Course, Department, Enrollment, Semester
@@ -274,6 +276,39 @@ def test_student_course_registration_and_grouped_transcript(department, semester
     assert group["total_points"] == "23.00"
     assert group["gpa"] == "4.60"
     assert group["academic_standing"] == "Good Standing"
+
+
+@override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+def test_forgot_and_reset_password(student):
+    client = APIClient()
+    forgot_res = client.post("/api/auth/forgot-password/", {"email": student.email}, format="json")
+    assert forgot_res.status_code == 200
+    assert len(mail.outbox) == 1
+    reset_url = next(line for line in mail.outbox[0].body.splitlines() if "/reset-password?token=" in line)
+    token = reset_url.split("token=", 1)[1].strip()
+
+    reset_res = client.post(
+        "/api/auth/reset-password/",
+        {"token": token, "new_password": "brandnew123"},
+        format="json",
+    )
+    assert reset_res.status_code == 200
+    student.refresh_from_db()
+    assert student.check_password("brandnew123")
+
+    bad_res = client.post(
+        "/api/auth/reset-password/",
+        {"token": "invalid-token", "new_password": "brandnew123"},
+        format="json",
+    )
+    assert bad_res.status_code == 400
+
+
+@override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+def test_forgot_password_does_not_leak_unknown_email(db):
+    res = APIClient().post("/api/auth/forgot-password/", {"email": "nobody@example.com"}, format="json")
+    assert res.status_code == 200
+    assert len(mail.outbox) == 0
 
 
 def test_user_can_change_password(student):
