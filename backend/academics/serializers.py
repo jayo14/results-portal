@@ -28,10 +28,26 @@ class SemesterSerializer(serializers.ModelSerializer):
 class CourseSerializer(serializers.ModelSerializer):
     department_name = serializers.CharField(source="department.name", read_only=True)
     lecturer_identifier = serializers.CharField(source="lecturer.identifier", read_only=True, default=None)
+    result_count = serializers.SerializerMethodField()
+    draft_count = serializers.SerializerMethodField()
+    submitted_count = serializers.SerializerMethodField()
+    published_count = serializers.SerializerMethodField()
 
     class Meta:
         model = Course
         fields = "__all__"
+
+    def get_result_count(self, obj):
+        return obj.enrollments.count()
+
+    def get_draft_count(self, obj):
+        return obj.enrollments.filter(result__status="DRAFT").count()
+
+    def get_submitted_count(self, obj):
+        return obj.enrollments.filter(result__status="SUBMITTED").count()
+
+    def get_published_count(self, obj):
+        return obj.enrollments.filter(result__status="PUBLISHED").count()
 
 
 class EnrollmentSerializer(serializers.ModelSerializer):

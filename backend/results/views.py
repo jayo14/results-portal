@@ -29,6 +29,9 @@ class LecturerCoursesView(APIView):
                     "semester_type": course.semester_type,
                     "department": course.department.name,
                     "result_count": course.enrollments.count(),
+                    "draft_count": course.enrollments.filter(result__status=Result.Status.DRAFT).count(),
+                    "submitted_count": course.enrollments.filter(result__status=Result.Status.SUBMITTED).count(),
+                    "published_count": course.enrollments.filter(result__status=Result.Status.PUBLISHED).count(),
                 }
                 for course in courses
             ]
