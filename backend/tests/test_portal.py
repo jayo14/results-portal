@@ -189,3 +189,17 @@ def test_admin_can_reject_submitted_results_back_to_draft(enrollment, lecturer, 
     assert response.json()["returned_to_draft"] == 1
     result.refresh_from_db()
     assert result.status == Result.Status.DRAFT
+
+
+def test_admin_summary_and_audit_logs(enrollment, lecturer, admin_user):
+    result = Result.objects.get(enrollment=enrollment)
+    update_result_scores(result, Decimal("22"), Decimal("51"), lecturer)
+    summary_res = auth_client(admin_user).get("/api/admin/summary/")
+    assert summary_res.status_code == 200
+    assert summary_res.json()["courses"] == 1
+    assert summary_res.json()["draft_results"] == 1
+
+    logs_res = auth_client(admin_user).get("/api/admin/audit-logs/")
+    assert logs_res.status_code == 200
+    assert len(logs_res.json()) == 1
+    assert logs_res.json()[0]["course_code"] == "CSC 311"

@@ -4,10 +4,11 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from academics.models import Course, Semester
+from academics.models import AcademicSession, Course, Department, Semester
+from accounts.models import User
 from accounts.permissions import IsLecturer, IsStudent, IsSuperAdmin
 
-from .models import Result
+from .models import Result, ScoreAuditLog
 from .serializers import BulkScoreUpdateSerializer, ResultSerializer
 from .services import submit_course_results, update_result_scores
 
@@ -165,3 +166,58 @@ class AdminPendingResultsView(APIView):
             "enrollment__course", "enrollment__student"
         )
         return Response(ResultSerializer(results, many=True).data)
+
+
+class AdminSummaryView(APIView):
+    permission_classes = [IsAuthenticated, IsSuperAdmin]
+
+    def get(self, request):
+        active_session = AcademicSession.objects.filter(is_active=True).first()
+        active_semester = Semester.objects.filter(is_active=True).select_related("session").first()
+        return Response(
+            {
+                "departments": Department.objects.count(),
+                "courses": Course.objects.count(),
+                "lecturers": User.objects.filter(role=User.Role.LECTURER).count(),
+                "students": User.objects.filter(role=User.Role.STUDENT).count(),
+                "draft_results": Result.objects.filter(status=Result.Status.DRAFT).count(),
+                "pending_results": Result.objects.filter(status=Result.Status.SUBMITTED).count(),
+                "published_results": Result.objects.filter(status=Result.Status.PUBLISHED).count(),
+                "active_session": active_session.session if active_session else None,
+                "active_semester": (
+                    f"{active_semester.session.session} · {active_semester.get_name_display()}"
+                    if active_semester
+                    else None
+                ),
+            }
+        )
+
+
+class AdminAuditLogView(APIView):
+    permission_classes = [IsAuthenticated, IsSuperAdmin]
+
+    def get(self, request):
+        logs = (
+            ScoreAuditLog.objects.select_related(
+                "result__enrollment__student",
+                "result__enrollment__course",
+                "changed_by",
+            )
+            .order_by("-timestamp")[:25]
+        )
+        return Response(
+            [
+                {
+                    "id": log.id,
+                    "course_code": log.result.enrollment.course.code,
+                    "student_identifier": log.result.enrollment.student.identifier,
+                    "changed_by": log.changed_by.identifier if log.changed_by else "system",
+                    "old_ca": str(log.old_ca) if log.old_ca is not None else None,
+                    "new_ca": str(log.new_ca) if log.new_ca is not None else None,
+                    "old_exam": str(log.old_exam) if log.old_exam is not None else None,
+                    "new_exam": str(log.new_exam) if log.new_exam is not None else None,
+                    "changed_at": log.timestamp.isoformat(),
+                }
+                for log in logs
+            ]
+        )
