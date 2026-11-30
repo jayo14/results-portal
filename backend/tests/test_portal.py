@@ -178,3 +178,14 @@ def test_student_only_sees_published_results(enrollment, student):
     response = auth_client(student).get("/api/student/results/")
     assert response.status_code == 200
     assert response.json() == []
+
+
+def test_admin_can_reject_submitted_results_back_to_draft(enrollment, lecturer, admin_user):
+    result = Result.objects.get(enrollment=enrollment)
+    update_result_scores(result, Decimal("20"), Decimal("45"), lecturer)
+    assert auth_client(lecturer).post(f"/api/lecturer/courses/{enrollment.course_id}/submit/").status_code == 200
+    response = auth_client(admin_user).post(f"/api/admin/courses/{enrollment.course_id}/reject/")
+    assert response.status_code == 200
+    assert response.json()["returned_to_draft"] == 1
+    result.refresh_from_db()
+    assert result.status == Result.Status.DRAFT

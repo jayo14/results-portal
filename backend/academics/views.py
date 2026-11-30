@@ -48,6 +48,14 @@ class AdminCourseViewSet(viewsets.ModelViewSet):
         count = publish_course_results(course, request.user)
         return Response({"published": count, "course": course.code})
 
+    @action(detail=True, methods=["post"])
+    def reject(self, request, pk=None):
+        course = self.get_object()
+        from results.services import reject_course_results
+
+        count = reject_course_results(course, request.user)
+        return Response({"returned_to_draft": count, "course": course.code})
+
 
 class AdminUserViewSet(viewsets.ModelViewSet):
     queryset = User.objects.select_related("department").all()

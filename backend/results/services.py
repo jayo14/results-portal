@@ -91,6 +91,13 @@ def publish_course_results(course, approved_by):
     return count
 
 
+@transaction.atomic
+def reject_course_results(course, rejected_by):
+    submitted = Result.objects.filter(enrollment__course=course, status=Result.Status.SUBMITTED)
+    count = submitted.update(status=Result.Status.DRAFT, approved_by=None)
+    return count
+
+
 def gpa_for_student(student, semester=None):
     query = Q(enrollment__student=student, status=Result.Status.PUBLISHED)
     if semester is not None:
