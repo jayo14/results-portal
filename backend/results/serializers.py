@@ -9,6 +9,9 @@ class ResultSerializer(serializers.ModelSerializer):
     course_code = serializers.CharField(source="enrollment.course.code", read_only=True)
     course_title = serializers.CharField(source="enrollment.course.title", read_only=True)
     credit_unit = serializers.IntegerField(source="enrollment.course.credit_unit", read_only=True)
+    course_type = serializers.CharField(source="enrollment.course.course_type", read_only=True)
+    course_type_display = serializers.SerializerMethodField()
+    weighted_point = serializers.SerializerMethodField()
     semester = serializers.IntegerField(source="enrollment.semester_id", read_only=True)
     approved_by = serializers.CharField(source="approved_by.identifier", read_only=True, default=None)
 
@@ -21,12 +24,15 @@ class ResultSerializer(serializers.ModelSerializer):
             "course_code",
             "course_title",
             "credit_unit",
+            "course_type",
+            "course_type_display",
             "semester",
             "ca_score",
             "exam_score",
             "total_score",
             "grade",
             "grade_point",
+            "weighted_point",
             "status",
             "approved_by",
             "updated_at",
@@ -34,6 +40,15 @@ class ResultSerializer(serializers.ModelSerializer):
 
     def get_student_name(self, obj):
         return f"{obj.enrollment.student.first_name} {obj.enrollment.student.last_name}".strip()
+
+    def get_course_type_display(self, obj):
+        course = obj.enrollment.course
+        return course.elective_group or course.get_course_type_display()
+
+    def get_weighted_point(self, obj):
+        if obj.grade_point is None:
+            return None
+        return str((obj.grade_point * obj.enrollment.course.credit_unit).quantize(obj.grade_point))
 
 
 class ScoreUpdateSerializer(serializers.Serializer):

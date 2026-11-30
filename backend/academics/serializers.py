@@ -28,6 +28,7 @@ class SemesterSerializer(serializers.ModelSerializer):
 class CourseSerializer(serializers.ModelSerializer):
     department_name = serializers.CharField(source="department.name", read_only=True)
     lecturer_identifier = serializers.CharField(source="lecturer.identifier", read_only=True, default=None)
+    course_type_display = serializers.CharField(source="get_course_type_display", read_only=True)
     result_count = serializers.SerializerMethodField()
     draft_count = serializers.SerializerMethodField()
     submitted_count = serializers.SerializerMethodField()

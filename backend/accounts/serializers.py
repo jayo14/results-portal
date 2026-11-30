@@ -6,6 +6,9 @@ from .models import User
 class UserSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, required=False, allow_blank=False)
     role_display = serializers.CharField(source="get_role_display", read_only=True)
+    department_name = serializers.CharField(source="department.name", read_only=True, default=None)
+    college = serializers.CharField(source="department.college", read_only=True, default="")
+    programme = serializers.CharField(source="department.programme", read_only=True, default="")
 
     class Meta:
         model = User
@@ -18,7 +21,11 @@ class UserSerializer(serializers.ModelSerializer):
             "last_name",
             "role",
             "role_display",
+            "level",
             "department",
+            "department_name",
+            "college",
+            "programme",
             "is_active",
             "password",
         )
@@ -48,7 +55,29 @@ class LoginSerializer(serializers.Serializer):
 
 class MeSerializer(serializers.ModelSerializer):
     role_display = serializers.CharField(source="get_role_display", read_only=True)
+    department_name = serializers.CharField(source="department.name", read_only=True, default=None)
+    college = serializers.CharField(source="department.college", read_only=True, default="")
+    programme = serializers.CharField(source="department.programme", read_only=True, default="")
 
     class Meta:
         model = User
-        fields = ("id", "username", "identifier", "email", "first_name", "last_name", "role", "role_display", "department")
+        fields = (
+            "id",
+            "username",
+            "identifier",
+            "email",
+            "first_name",
+            "last_name",
+            "role",
+            "role_display",
+            "level",
+            "department",
+            "department_name",
+            "college",
+            "programme",
+        )
+
+
+class ChangePasswordSerializer(serializers.Serializer):
+    current_password = serializers.CharField(write_only=True)
+    new_password = serializers.CharField(write_only=True, min_length=6)
