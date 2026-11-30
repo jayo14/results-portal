@@ -29,15 +29,15 @@ def set_auth_cookies(response, tokens):
         "access",
         tokens["access"],
         httponly=True,
-        secure=False,
-        samesite="Lax",
+        secure=settings.AUTH_COOKIE_SECURE,
+        samesite=settings.AUTH_COOKIE_SAMESITE,
     )
     response.set_cookie(
         "refresh",
         tokens["refresh"],
         httponly=True,
-        secure=False,
-        samesite="Lax",
+        secure=settings.AUTH_COOKIE_SECURE,
+        samesite=settings.AUTH_COOKIE_SAMESITE,
     )
     return response
 
@@ -74,7 +74,13 @@ class RefreshView(APIView):
         except Exception:
             return Response({"detail": "Invalid refresh token."}, status=status.HTTP_401_UNAUTHORIZED)
         response = Response({"access": access})
-        response.set_cookie("access", access, httponly=True, samesite="Lax")
+        response.set_cookie(
+            "access",
+            access,
+            httponly=True,
+            secure=settings.AUTH_COOKIE_SECURE,
+            samesite=settings.AUTH_COOKIE_SAMESITE,
+        )
         return response
 
 
