@@ -45,6 +45,9 @@ export interface Course {
   lecturer: number | null;
   lecturer_identifier?: string | null;
   result_count?: number;
+  draft_count?: number;
+  submitted_count?: number;
+  published_count?: number;
 }
 
 export interface ResultRow {
@@ -82,4 +85,28 @@ export interface Enrollment {
 
 export interface ApprovalCourse extends Course {
   submitted_count?: number;
+}
+
+export interface AdminSummary {
+  departments: number;
+  courses: number;
+  lecturers: number;
+  students: number;
+  draft_results: number;
+  pending_results: number;
+  published_results: number;
+  active_session: string | null;
+  active_semester: string | null;
+}
+
+export interface AuditLogItem {
+  id: number;
+  course_code: string;
+  student_identifier: string;
+  changed_by: string;
+  old_ca: string | null;
+  new_ca: string | null;
+  old_exam: string | null;
+  new_exam: string | null;
+  changed_at: string;
 }
