@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { MaterialIcon } from "@/components/ui/material-icon";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api } from "@/lib/api";
 import { useAuthStore } from "@/lib/auth-store";
@@ -19,7 +20,10 @@ export default function StudentSlipPage() {
   return (
     <div className="space-y-6">
       <div className="no-print flex justify-end">
-        <Button onClick={() => window.print()}>Print slip</Button>
+        <Button className="gap-1.5" onClick={() => window.print()}>
+          <MaterialIcon name="print" className="text-[18px]" />
+          Print slip
+        </Button>
       </div>
       <Card className="print-sheet mx-auto max-w-4xl">
         <CardContent className="space-y-6 p-8">

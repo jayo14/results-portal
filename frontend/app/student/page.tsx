@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ResultsTable } from "@/components/results-table";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { MaterialIcon } from "@/components/ui/material-icon";
 import { api } from "@/lib/api";
 import { useAuthStore } from "@/lib/auth-store";
 import type { Semester, Transcript } from "@/lib/types";
@@ -50,15 +51,18 @@ export default function StudentDashboard() {
               <option key={semester.id} value={semester.id}>{semester.session_name} {semester.name}</option>
             ))}
           </select>
-          <Link href="/student/slip" className="rounded-md border px-4 py-2 text-sm hover:bg-muted">Result slip</Link>
+          <Link href="/student/slip" className="inline-flex items-center gap-1.5 rounded-md border px-4 py-2 text-sm hover:bg-muted">
+            <MaterialIcon name="description" className="text-[18px]" />
+            Result slip
+          </Link>
         </div>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard title="GPA" value={transcript.data?.gpa ?? "0.00"} detail="Current semester" />
-        <MetricCard title="CGPA" value={transcript.data?.cgpa ?? "0.00"} detail="Cumulative" />
-        <MetricCard title="Published courses" value={results.length} detail="Visible to student" />
-        <MetricCard title="Best grade" value={bestGrade} detail="Highest published" />
+        <MetricCard title="GPA" value={transcript.data?.gpa ?? "0.00"} detail="Current semester" icon="trending_up" />
+        <MetricCard title="CGPA" value={transcript.data?.cgpa ?? "0.00"} detail="Cumulative" icon="school" />
+        <MetricCard title="Published courses" value={results.length} detail="Visible to student" icon="verified" />
+        <MetricCard title="Best grade" value={bestGrade} detail="Highest published" icon="grade" />
       </div>
 
       <Card>
@@ -80,10 +84,13 @@ export default function StudentDashboard() {
   );
 }
 
-function MetricCard({ title, value, detail }: { title: string; value: number | string; detail: string }) {
+function MetricCard({ title, value, detail, icon }: { title: string; value: number | string; detail: string; icon: string }) {
   return (
     <Card>
-      <CardHeader><CardTitle className="text-sm text-muted-foreground">{title}</CardTitle></CardHeader>
+      <CardHeader className="flex flex-row items-center justify-between pb-2">
+        <CardTitle className="text-sm text-muted-foreground">{title}</CardTitle>
+        <MaterialIcon name={icon} className="text-[20px] text-muted-foreground" />
+      </CardHeader>
       <CardContent>
         <p className="text-3xl font-semibold">{value}</p>
         <p className="mt-1 text-xs text-muted-foreground">{detail}</p>
