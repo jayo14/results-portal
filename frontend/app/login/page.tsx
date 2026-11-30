@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "@tanstack/react-form";
 
@@ -79,7 +80,15 @@ export default function LoginPage() {
               validators={{ onChange: ({ value }) => (!value ? "Password is required" : undefined) }}
               children={(field) => (
                 <div className="space-y-2">
-                  <Label htmlFor={field.name}>Password</Label>
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor={field.name}>Password</Label>
+                    <Link
+                      href="/forgot-password"
+                      className="text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
+                    >
+                      Forgot password?
+                    </Link>
+                  </div>
                   <Input
                     id={field.name}
                     type="password"
