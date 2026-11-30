@@ -4,13 +4,19 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from academics.models import AcademicSession, Course, Department, Semester
+from academics.models import AcademicSession, Course, Department, Enrollment, Semester
+from academics.serializers import CourseSerializer
 from accounts.models import User
 from accounts.permissions import IsLecturer, IsStudent, IsSuperAdmin
 
 from .models import Result, ScoreAuditLog
 from .serializers import BulkScoreUpdateSerializer, ResultSerializer
-from .services import submit_course_results, update_result_scores
+from .services import (
+    get_available_courses_for_student,
+    submit_course_results,
+    sync_student_registration,
+    update_result_scores,
+)
 
 
 class LecturerCoursesView(APIView):
@@ -159,6 +165,100 @@ class StudentSemestersView(APIView):
                 for semester in semesters
             ]
         )
+
+
+class StudentRegistrationView(APIView):
+    permission_classes = [IsAuthenticated, IsStudent]
+
+    def _payload(self, student, semester):
+        available = get_available_courses_for_student(student, semester)
+        enrollments = (
+            Enrollment.objects.filter(student=student, semester=semester)
+            .select_related("course__department", "course__lecturer", "result")
+            .order_by("course__code")
+        )
+        registered = []
+        for enrollment in enrollments:
+            result = getattr(enrollment, "result", None)
+            can_drop = (
+                result is None
+                or (
+                    result.status == Result.Status.DRAFT
+                    and result.ca_score is None
+                    and result.exam_score is None
+                )
+            )
+            course_data = CourseSerializer(enrollment.course).data
+            course_data["enrollment_id"] = enrollment.id
+            course_data["can_drop"] = can_drop
+            registered.append(course_data)
+
+        return {
+            "semester": {
+                "id": semester.id,
+                "session": semester.session_id,
+                "session_name": semester.session.session,
+                "name": semester.name,
+                "registration_open": semester.registration_open,
+                "registration_deadline": (
+                    semester.registration_deadline.isoformat()
+                    if semester.registration_deadline
+                    else None
+                ),
+                "min_credit_units": semester.min_credit_units,
+                "max_credit_units": semester.max_credit_units,
+            },
+            "available_courses": CourseSerializer(available, many=True).data,
+            "registered_courses": registered,
+            "total_units": sum(item["credit_unit"] for item in registered),
+        }
+
+    def get(self, request):
+        semester = Semester.objects.filter(is_active=True).select_related("session").first()
+        if not semester:
+            return Response({"semester": None, "available_courses": [], "registered_courses": [], "total_units": 0})
+        return Response(self._payload(request.user, semester))
+
+    def post(self, request):
+        semester = Semester.objects.filter(is_active=True).select_related("session").first()
+        if not semester:
+            return Response({"detail": "No active semester is open for registration."}, status=400)
+        course_ids = request.data.get("course_ids")
+        if not isinstance(course_ids, list) or not all(isinstance(cid, int) for cid in course_ids):
+            return Response({"detail": "course_ids must be a list of course IDs."}, status=400)
+        try:
+            sync_student_registration(request.user, semester, course_ids)
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=400)
+        return Response(self._payload(request.user, semester))
+
+
+class StudentRegistrationHistoryView(APIView):
+    permission_classes = [IsAuthenticated, IsStudent]
+
+    def get(self, request):
+        enrollments = (
+            Enrollment.objects.filter(student=request.user)
+            .select_related("course__department", "semester__session")
+            .order_by("-semester__session__session", "semester__name", "course__code")
+        )
+        grouped = {}
+        for enrollment in enrollments:
+            sem = enrollment.semester
+            if sem.id not in grouped:
+                grouped[sem.id] = {
+                    "semester_id": sem.id,
+                    "session": sem.session.session,
+                    "semester_name": sem.name,
+                    "is_active": sem.is_active,
+                    "total_units": 0,
+                    "courses": [],
+                }
+            course_data = CourseSerializer(enrollment.course).data
+            grouped[sem.id]["courses"].append(course_data)
+            grouped[sem.id]["total_units"] += enrollment.course.credit_unit
+
+        return Response(list(grouped.values()))
 
 
 class AdminPendingResultsView(APIView):
