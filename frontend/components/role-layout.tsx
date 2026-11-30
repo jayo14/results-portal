@@ -20,7 +20,9 @@ const navigation: Record<Role, { href: string; label: string; icon: string }[]> 
   ],
   LECTURER: [{ href: "/lecturer", label: "My Courses", icon: "menu_book" }],
   STUDENT: [
-    { href: "/student", label: "Results", icon: "school" },
+    { href: "/student", label: "Academic Results", icon: "school" },
+    { href: "/student/registration", label: "Course Registration", icon: "edit_note" },
+    { href: "/student/history", label: "Course Form History", icon: "history_edu" },
     { href: "/student/slip", label: "Result Slip", icon: "description" },
   ],
 };
