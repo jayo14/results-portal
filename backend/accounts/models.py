@@ -27,6 +27,11 @@ class User(AbstractUser):
 
     role = models.CharField(max_length=20, choices=Role.choices, default=Role.STUDENT)
     identifier = models.CharField(max_length=50, unique=True)
+    level = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        choices=[(i, str(i)) for i in range(100, 501, 100)],
+    )
     department = models.ForeignKey(
         "academics.Department",
         null=True,

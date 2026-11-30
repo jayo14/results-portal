@@ -5,6 +5,8 @@ from django.db import models
 class Department(models.Model):
     name = models.CharField(max_length=120, unique=True)
     code = models.CharField(max_length=12, unique=True)
+    college = models.CharField(max_length=120, blank=True)
+    programme = models.CharField(max_length=150, blank=True)
 
     class Meta:
         ordering = ["name"]
@@ -40,6 +42,10 @@ class Semester(models.Model):
     session = models.ForeignKey(AcademicSession, on_delete=models.CASCADE, related_name="semesters")
     name = models.CharField(max_length=10, choices=Name.choices)
     is_active = models.BooleanField(default=False)
+    registration_open = models.BooleanField(default=True)
+    registration_deadline = models.DateField(null=True, blank=True)
+    min_credit_units = models.PositiveSmallIntegerField(default=12)
+    max_credit_units = models.PositiveSmallIntegerField(default=24)
 
     class Meta:
         ordering = ["session", "name"]
@@ -60,11 +66,17 @@ class Semester(models.Model):
 
 
 class Course(models.Model):
+    class CourseType(models.TextChoices):
+        CORE = "CORE", "CORE/COMPULSORY COURSE"
+        ELECTIVE = "ELECTIVE", "ELECTIVE"
+
     code = models.CharField(max_length=20)
     title = models.CharField(max_length=200)
     credit_unit = models.PositiveSmallIntegerField()
     level = models.PositiveSmallIntegerField(choices=[(i, str(i)) for i in range(100, 501, 100)])
     semester_type = models.CharField(max_length=10, choices=Semester.Name.choices)
+    course_type = models.CharField(max_length=12, choices=CourseType.choices, default=CourseType.CORE)
+    elective_group = models.CharField(max_length=80, blank=True)
     department = models.ForeignKey(Department, on_delete=models.CASCADE, related_name="courses")
     lecturer = models.ForeignKey(
         "accounts.User",
