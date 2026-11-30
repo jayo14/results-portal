@@ -23,12 +23,16 @@ djangorestframework-simplejwt==5.5.1
     # via results-portal-backend
 drf-spectacular==0.30.0
     # via results-portal-backend
+gunicorn==23.0.0
+    # via results-portal-backend
 inflection==0.5.1
     # via drf-spectacular
 jsonschema==4.26.0
     # via drf-spectacular
 jsonschema-specifications==2025.9.1
     # via jsonschema
+packaging==26.4
+    # via gunicorn
 psycopg2-binary==2.9.13
     # via results-portal-backend
 pyjwt==2.15.1
@@ -60,3 +64,5 @@ tzdata==2026.6 ; sys_platform == 'win32'
     # via django
 uritemplate==4.2.0
     # via drf-spectacular
+whitenoise==6.12.0
+    # via results-portal-backend
