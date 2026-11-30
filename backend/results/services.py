@@ -1,7 +1,10 @@
 from decimal import Decimal, InvalidOperation
 
-from django.db.models import Q
 from django.db import transaction
+from django.db.models import Q
+from django.utils import timezone
+
+from academics.models import AcademicSession, Course, Enrollment, Semester
 
 from .models import Result
 
@@ -113,6 +116,153 @@ def gpa_for_student(student, semester=None):
     return (points / Decimal(credits)).quantize(Decimal("0.01"))
 
 
+def get_available_courses_for_student(student, semester):
+    if not student.department_id:
+        return Course.objects.none()
+
+    base_q = Q(department=student.department, semester_type=semester.name)
+    if student.level:
+        failed_course_ids = (
+            Result.objects.filter(
+                enrollment__student=student,
+                status=Result.Status.PUBLISHED,
+                grade="F",
+            )
+            .values_list("enrollment__course_id", flat=True)
+        )
+        passed_course_ids = (
+            Result.objects.filter(
+                enrollment__student=student,
+                status=Result.Status.PUBLISHED,
+            )
+            .exclude(grade="F")
+            .values_list("enrollment__course_id", flat=True)
+        )
+        carryover_ids = set(failed_course_ids) - set(passed_course_ids)
+        base_q &= Q(level=student.level) | Q(id__in=carryover_ids)
+
+    return Course.objects.filter(base_q).select_related("department", "lecturer").distinct().order_by("level", "code")
+
+
+@transaction.atomic
+def sync_student_registration(student, semester, course_ids):
+    if not semester.registration_open:
+        raise ValueError("Course registration is currently closed for this semester.")
+    if semester.registration_deadline and timezone.localdate() > semester.registration_deadline:
+        raise ValueError("The course registration deadline has passed.")
+
+    available = {c.id: c for c in get_available_courses_for_student(student, semester)}
+    unique_ids = list(dict.fromkeys(course_ids))
+    invalid = [cid for cid in unique_ids if cid not in available]
+    if invalid:
+        raise ValueError("One or more selected courses are not available for registration.")
+
+    total_units = sum(available[cid].credit_unit for cid in unique_ids)
+    if total_units < semester.min_credit_units:
+        raise ValueError(f"Minimum credit units required is {semester.min_credit_units} (selected {total_units}).")
+    if total_units > semester.max_credit_units:
+        raise ValueError(f"Maximum credit units allowed is {semester.max_credit_units} (selected {total_units}).")
+
+    existing = {
+        e.course_id: e
+        for e in Enrollment.objects.filter(student=student, semester=semester).select_related("course", "result")
+    }
+
+    for cid, enrollment in existing.items():
+        if cid not in unique_ids:
+            result = getattr(enrollment, "result", None)
+            if result and (
+                result.status != Result.Status.DRAFT
+                or result.ca_score is not None
+                or result.exam_score is not None
+            ):
+                raise ValueError(f"Cannot drop {enrollment.course.code} after scores have been entered or submitted.")
+            enrollment.delete()
+
+    for cid in unique_ids:
+        if cid not in existing:
+            Enrollment.objects.create(student=student, course=available[cid], semester=semester)
+
+    return Enrollment.objects.filter(student=student, semester=semester).select_related("course", "result")
+
+
+def build_student_transcript(student, semester_id=None):
+    from .serializers import ResultSerializer
+
+    qs = (
+        Result.objects.filter(enrollment__student=student, status=Result.Status.PUBLISHED)
+        .select_related("enrollment__course__department", "enrollment__semester__session", "approved_by")
+        .order_by(
+            "enrollment__semester__session__session",
+            "enrollment__semester__name",
+            "enrollment__course__level",
+            "enrollment__course__code",
+        )
+    )
+    if semester_id:
+        qs = qs.filter(enrollment__semester_id=semester_id)
+
+    all_results = list(qs)
+    grouped = {}
+    for res in all_results:
+        sem = res.enrollment.semester
+        lvl = res.enrollment.course.level
+        key = (sem.session.session, sem.name, lvl, sem.id)
+        if key not in grouped:
+            grouped[key] = {"semester": sem, "level": lvl, "items": []}
+        grouped[key]["items"].append(res)
+
+    groups = []
+    for (_, _, lvl, _), bucket in grouped.items():
+        sem = bucket["semester"]
+        items = bucket["items"]
+        units = sum(r.enrollment.course.credit_unit for r in items)
+        points = sum(
+            (Decimal(r.enrollment.course.credit_unit) * (r.grade_point or Decimal("0")) for r in items),
+            Decimal("0"),
+        )
+        gpa = (points / Decimal(units)).quantize(Decimal("0.01")) if units else Decimal("0.00")
+        cgpa = cgpa_for_student(student, sem)
+        outstandings = [r.enrollment.course.code for r in items if r.grade == "F"]
+        standing = "Good Standing" if cgpa >= Decimal("1.50") else "Probation"
+        groups.append(
+            {
+                "level": lvl,
+                "semester_id": sem.id,
+                "session": sem.session.session,
+                "semester_name": sem.name,
+                "total_units": units,
+                "total_points": str(points.quantize(Decimal("0.01"))),
+                "gpa": str(gpa),
+                "cgpa": str(cgpa),
+                "outstandings": outstandings,
+                "academic_standing": standing,
+                "results": ResultSerializer(items, many=True).data,
+            }
+        )
+
+    active_session = AcademicSession.objects.filter(is_active=True).first()
+    active_semester = Semester.objects.filter(is_active=True).select_related("session").first()
+    selected_semester = Semester.objects.filter(id=semester_id).select_related("session").first() if semester_id else None
+
+    return {
+        "student": {
+            "identifier": student.identifier,
+            "name": f"{student.first_name} {student.last_name}".strip() or student.identifier,
+            "college": student.department.college if student.department else "",
+            "department": student.department.name if student.department else "",
+            "programme": student.department.programme if student.department else "",
+            "current_level": student.level,
+            "current_session": active_session.session if active_session else None,
+            "current_semester": active_semester.name if active_semester else None,
+        },
+        "groups": groups,
+        "results": ResultSerializer(all_results, many=True).data,
+        "gpa": str(gpa_for_student(student, selected_semester)),
+        "cgpa": str(cgpa_for_student(student, selected_semester)),
+    }
+
+
 def cgpa_for_student(student, semester=None):
     query = Q(enrollment__student=student, status=Result.Status.PUBLISHED)
     if semester is not None:
@@ -130,3 +280,150 @@ def cgpa_for_student(student, semester=None):
         Decimal("0"),
     )
     return (points / Decimal(credits)).quantize(Decimal("0.01"))
+
+
+def get_available_courses_for_student(student, semester):
+    if not student.department_id:
+        return Course.objects.none()
+
+    base_q = Q(department=student.department, semester_type=semester.name)
+    if student.level:
+        failed_course_ids = (
+            Result.objects.filter(
+                enrollment__student=student,
+                status=Result.Status.PUBLISHED,
+                grade="F",
+            )
+            .values_list("enrollment__course_id", flat=True)
+        )
+        passed_course_ids = (
+            Result.objects.filter(
+                enrollment__student=student,
+                status=Result.Status.PUBLISHED,
+            )
+            .exclude(grade="F")
+            .values_list("enrollment__course_id", flat=True)
+        )
+        carryover_ids = set(failed_course_ids) - set(passed_course_ids)
+        base_q &= Q(level=student.level) | Q(id__in=carryover_ids)
+
+    return Course.objects.filter(base_q).select_related("department", "lecturer").distinct().order_by("level", "code")
+
+
+@transaction.atomic
+def sync_student_registration(student, semester, course_ids):
+    if not semester.registration_open:
+        raise ValueError("Course registration is currently closed for this semester.")
+    if semester.registration_deadline and timezone.localdate() > semester.registration_deadline:
+        raise ValueError("The course registration deadline has passed.")
+
+    available = {c.id: c for c in get_available_courses_for_student(student, semester)}
+    unique_ids = list(dict.fromkeys(course_ids))
+    invalid = [cid for cid in unique_ids if cid not in available]
+    if invalid:
+        raise ValueError("One or more selected courses are not available for registration.")
+
+    total_units = sum(available[cid].credit_unit for cid in unique_ids)
+    if total_units < semester.min_credit_units:
+        raise ValueError(f"Minimum credit units required is {semester.min_credit_units} (selected {total_units}).")
+    if total_units > semester.max_credit_units:
+        raise ValueError(f"Maximum credit units allowed is {semester.max_credit_units} (selected {total_units}).")
+
+    existing = {
+        e.course_id: e
+        for e in Enrollment.objects.filter(student=student, semester=semester).select_related("course", "result")
+    }
+
+    for cid, enrollment in existing.items():
+        if cid not in unique_ids:
+            result = getattr(enrollment, "result", None)
+            if result and (
+                result.status != Result.Status.DRAFT
+                or result.ca_score is not None
+                or result.exam_score is not None
+            ):
+                raise ValueError(f"Cannot drop {enrollment.course.code} after scores have been entered or submitted.")
+            enrollment.delete()
+
+    for cid in unique_ids:
+        if cid not in existing:
+            Enrollment.objects.create(student=student, course=available[cid], semester=semester)
+
+    return Enrollment.objects.filter(student=student, semester=semester).select_related("course", "result")
+
+
+def build_student_transcript(student, semester_id=None):
+    from .serializers import ResultSerializer
+
+    qs = (
+        Result.objects.filter(enrollment__student=student, status=Result.Status.PUBLISHED)
+        .select_related("enrollment__course__department", "enrollment__semester__session", "approved_by")
+        .order_by(
+            "enrollment__semester__session__session",
+            "enrollment__semester__name",
+            "enrollment__course__level",
+            "enrollment__course__code",
+        )
+    )
+    if semester_id:
+        qs = qs.filter(enrollment__semester_id=semester_id)
+
+    all_results = list(qs)
+    grouped = {}
+    for res in all_results:
+        sem = res.enrollment.semester
+        lvl = res.enrollment.course.level
+        key = (sem.session.session, sem.name, lvl, sem.id)
+        if key not in grouped:
+            grouped[key] = {"semester": sem, "level": lvl, "items": []}
+        grouped[key]["items"].append(res)
+
+    groups = []
+    for (_, _, lvl, _), bucket in grouped.items():
+        sem = bucket["semester"]
+        items = bucket["items"]
+        units = sum(r.enrollment.course.credit_unit for r in items)
+        points = sum(
+            (Decimal(r.enrollment.course.credit_unit) * (r.grade_point or Decimal("0")) for r in items),
+            Decimal("0"),
+        )
+        gpa = (points / Decimal(units)).quantize(Decimal("0.01")) if units else Decimal("0.00")
+        cgpa = cgpa_for_student(student, sem)
+        outstandings = [r.enrollment.course.code for r in items if r.grade == "F"]
+        standing = "Good Standing" if cgpa >= Decimal("1.50") else "Probation"
+        groups.append(
+            {
+                "level": lvl,
+                "semester_id": sem.id,
+                "session": sem.session.session,
+                "semester_name": sem.name,
+                "total_units": units,
+                "total_points": str(points.quantize(Decimal("0.01"))),
+                "gpa": str(gpa),
+                "cgpa": str(cgpa),
+                "outstandings": outstandings,
+                "academic_standing": standing,
+                "results": ResultSerializer(items, many=True).data,
+            }
+        )
+
+    active_session = AcademicSession.objects.filter(is_active=True).first()
+    active_semester = Semester.objects.filter(is_active=True).select_related("session").first()
+    selected_semester = Semester.objects.filter(id=semester_id).select_related("session").first() if semester_id else None
+
+    return {
+        "student": {
+            "identifier": student.identifier,
+            "name": f"{student.first_name} {student.last_name}".strip() or student.identifier,
+            "college": student.department.college if student.department else "",
+            "department": student.department.name if student.department else "",
+            "programme": student.department.programme if student.department else "",
+            "current_level": student.level,
+            "current_session": active_session.session if active_session else None,
+            "current_semester": active_semester.name if active_semester else None,
+        },
+        "groups": groups,
+        "results": ResultSerializer(all_results, many=True).data,
+        "gpa": str(gpa_for_student(student, selected_semester)),
+        "cgpa": str(cgpa_for_student(student, selected_semester)),
+    }
