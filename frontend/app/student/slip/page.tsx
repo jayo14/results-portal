@@ -16,6 +16,7 @@ export default function StudentSlipPage() {
     queryKey: ["student", "transcript", "slip"],
     queryFn: () => api.get<Transcript>("/student/transcript/"),
   });
+  const studentMeta = transcript.data?.student;
 
   return (
     <div className="space-y-6">
@@ -32,31 +33,39 @@ export default function StudentSlipPage() {
             <p className="text-sm text-muted-foreground">Published results only</p>
           </header>
           <div className="grid gap-2 text-sm sm:grid-cols-2">
-            <p><strong>Name:</strong> {user?.first_name} {user?.last_name}</p>
-            <p><strong>Identifier:</strong> {user?.identifier}</p>
-            <p><strong>Department:</strong> {user?.department ?? "—"}</p>
+            <p><strong>Matric Number:</strong> {studentMeta?.identifier ?? user?.identifier}</p>
+            <p><strong>Name:</strong> {studentMeta?.name ?? `${user?.first_name ?? ""} ${user?.last_name ?? ""}`.trim()}</p>
+            <p><strong>College:</strong> {studentMeta?.college || "—"}</p>
+            <p><strong>Department:</strong> {studentMeta?.department || user?.department_name || "—"}</p>
+            <p><strong>Programme:</strong> {studentMeta?.programme || "—"}</p>
+            <p><strong>Current Level:</strong> {studentMeta?.current_level ?? user?.level ?? "—"}</p>
+            <p><strong>Current Session:</strong> {studentMeta?.current_session || "—"}</p>
             <p><strong>Issued:</strong> {new Date().toLocaleDateString()}</p>
           </div>
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>Course</TableHead>
-                <TableHead>CA</TableHead>
-                <TableHead>Exam</TableHead>
-                <TableHead>Total</TableHead>
-                <TableHead>Grade</TableHead>
-                <TableHead>Point</TableHead>
+                <TableHead>Title</TableHead>
+                <TableHead className="text-right">Unit</TableHead>
+                <TableHead className="text-right">CA</TableHead>
+                <TableHead className="text-right">Exam</TableHead>
+                <TableHead className="text-right">Total</TableHead>
+                <TableHead className="text-right">Grade</TableHead>
+                <TableHead className="text-right">Point</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {transcript.data?.results.map((result) => (
                 <TableRow key={result.id}>
-                  <TableCell>{result.course_code}</TableCell>
-                  <TableCell>{result.ca_score ?? "—"}</TableCell>
-                  <TableCell>{result.exam_score ?? "—"}</TableCell>
-                  <TableCell>{result.total_score ?? "—"}</TableCell>
-                  <TableCell>{result.grade}</TableCell>
-                  <TableCell>{result.grade_point ?? "—"}</TableCell>
+                  <TableCell className="font-medium">{result.course_code}</TableCell>
+                  <TableCell>{result.course_title}</TableCell>
+                  <TableCell className="text-right">{result.credit_unit}</TableCell>
+                  <TableCell className="text-right">{result.ca_score ?? "—"}</TableCell>
+                  <TableCell className="text-right">{result.exam_score ?? "—"}</TableCell>
+                  <TableCell className="text-right">{result.total_score ?? "—"}</TableCell>
+                  <TableCell className="text-right">{result.grade}</TableCell>
+                  <TableCell className="text-right">{result.weighted_point ?? result.grade_point ?? "—"}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
