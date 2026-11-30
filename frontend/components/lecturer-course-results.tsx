@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createColumnHelper, tableFeatures, useTable } from "@tanstack/react-table";
 
@@ -8,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { MaterialIcon } from "@/components/ui/material-icon";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api } from "@/lib/api";
 import type { ResultRow } from "@/lib/types";
@@ -127,7 +129,10 @@ export function LecturerCourseResults({ courseId }: { courseId: string }) {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p className="text-sm text-muted-foreground">Lecturer dashboard</p>
+          <Link href="/lecturer" className="mb-1 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+            <MaterialIcon name="arrow_back" className="text-[14px]" />
+            Back to courses
+          </Link>
           <h1 className="text-2xl font-semibold">Score entry</h1>
           <p className="text-sm text-muted-foreground">Scores are recomputed and audited on save. Published rows are locked.</p>
         </div>
@@ -142,9 +147,18 @@ export function LecturerCourseResults({ courseId }: { courseId: string }) {
               if (file) upload.mutate(file);
             }}
           />
-          <Button variant="outline" onClick={() => fileRef.current?.click()}>Upload CSV</Button>
-          <Button variant="outline" disabled={save.isPending} onClick={() => save.mutate()}>Save scores</Button>
-          <Button disabled={submit.isPending} onClick={() => submit.mutate()}>Submit for approval</Button>
+          <Button variant="outline" className="gap-1.5" onClick={() => fileRef.current?.click()}>
+            <MaterialIcon name="upload_file" className="text-[18px]" />
+            Upload CSV
+          </Button>
+          <Button variant="outline" className="gap-1.5" disabled={save.isPending} onClick={() => save.mutate()}>
+            <MaterialIcon name="save" className="text-[18px]" />
+            Save scores
+          </Button>
+          <Button className="gap-1.5" disabled={submit.isPending} onClick={() => submit.mutate()}>
+            <MaterialIcon name="send" className="text-[18px]" />
+            Submit for approval
+          </Button>
         </div>
       </div>
       {message ? <p className="text-sm text-muted-foreground">{message}</p> : null}
