@@ -8,6 +8,8 @@ from accounts.models import User
 from results.models import Result
 from results.services import publish_course_results, submit_course_results, update_result_scores
 
+DEMO_PASSWORD = "password123"
+
 
 class Command(BaseCommand):
     help = "Seed demo departments, sessions, users, courses, enrollments, and sample results."
@@ -34,6 +36,9 @@ class Command(BaseCommand):
         stud1 = self._ensure_user("MAT001", "stud1", "student1@portal.edu", User.Role.STUDENT, csc, "Grace", "Hopper")
         stud2 = self._ensure_user("MAT002", "stud2", "student2@portal.edu", User.Role.STUDENT, csc, "Linus", "Torvalds")
         stud3 = self._ensure_user("MAT003", "stud3", "student3@portal.edu", User.Role.STUDENT, mth, "Katherine", "Johnson")
+        self._ensure_user(
+            "2001020304", "stud4", "student4@portal.edu", User.Role.STUDENT, csc, "Demo", "Student", level=300
+        )
 
         csc311, _ = Course.objects.get_or_create(
             code="CSC 311",
@@ -88,12 +93,12 @@ class Command(BaseCommand):
         self._seed_score(stud3, mth301, first_sem, Decimal("26"), Decimal("60"), lect2)
 
         self.stdout.write(self.style.SUCCESS("Demo data seeded successfully."))
-        self.stdout.write("Accounts (password: Pass12345!):")
+        self.stdout.write(f"Accounts (password: {DEMO_PASSWORD}):")
         self.stdout.write("  Super Admin: STF001")
         self.stdout.write("  Lecturer:    STF002, STF003")
-        self.stdout.write("  Student:     MAT001, MAT002, MAT003")
+        self.stdout.write("  Student:     2001020304, MAT001, MAT002, MAT003")
 
-    def _ensure_user(self, identifier, username, email, role, department, first_name, last_name, is_staff=False):
+    def _ensure_user(self, identifier, username, email, role, department, first_name, last_name, is_staff=False, level=None):
         user, created = User.objects.get_or_create(
             identifier=identifier,
             defaults={
@@ -104,11 +109,16 @@ class Command(BaseCommand):
                 "first_name": first_name,
                 "last_name": last_name,
                 "is_staff": is_staff,
+                "level": level,
             },
         )
-        if created:
-            user.set_password("Pass12345!")
-            user.save()
+        # Keep demo credentials predictable when the command is re-run.
+        user.set_password(DEMO_PASSWORD)
+        if level is not None and user.level != level:
+            user.level = level
+            user.save(update_fields=["password", "level"])
+        else:
+            user.save(update_fields=["password"])
         return user
 
     def _seed_score(self, student, course, semester, ca, exam, lecturer):

@@ -27,6 +27,11 @@ Run checks, migrations, demo seed, tests, and the dev server:
 .venv/bin/python manage.py migrate
 .venv/bin/python manage.py seed_demo
 .venv/bin/pytest
+```
+
+Demo accounts created by `seed_demo` (password `password123`): super admin `STF001`, lecturers `STF002`/`STF003`, and students `2001020304`/`MAT001`/`MAT002`/`MAT003`. New accounts are added by a super admin under **Academic Setup** in the portal; there is no public sign-up page.
+
+```bash
 .venv/bin/python manage.py runserver
 ```
 
