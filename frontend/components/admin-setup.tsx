@@ -22,7 +22,8 @@ export function AdminSetup() {
   const enrollments = useQuery({ queryKey: ["admin", "enrollments"], queryFn: () => api.get<Enrollment[]>("/admin/enrollments/") });
 
   const createDepartment = useMutation({
-    mutationFn: (value: { name: string; code: string }) => api.post("/admin/departments/", value),
+    mutationFn: (value: { name: string; code: string; college?: string; programme?: string }) =>
+      api.post("/admin/departments/", value),
     onSuccess: () => {
       setMessage("Department created.");
       queryClient.invalidateQueries({ queryKey: ["admin", "departments"] });
@@ -65,17 +66,27 @@ export function AdminSetup() {
   });
 
   const departmentForm = useForm({
-    defaultValues: { name: "", code: "" },
+    defaultValues: { name: "", code: "", college: "", programme: "" },
     onSubmit: ({ value }) => createDepartment.mutate(value),
   });
   const courseForm = useForm({
-    defaultValues: { code: "", title: "", credit_unit: "3", level: "100", semester_type: "FIRST", department: "" },
+    defaultValues: {
+      code: "",
+      title: "",
+      credit_unit: "3",
+      level: "100",
+      semester_type: "FIRST",
+      course_type: "CORE",
+      department: "",
+      lecturer: "",
+    },
     onSubmit: ({ value }) =>
       createCourse.mutate({
         ...value,
         credit_unit: Number(value.credit_unit),
         level: Number(value.level),
         department: Number(value.department),
+        lecturer: value.lecturer ? Number(value.lecturer) : null,
       }),
   });
   const userForm = useForm({
@@ -86,12 +97,14 @@ export function AdminSetup() {
       first_name: "",
       last_name: "",
       role: "STUDENT" as Role,
+      level: "100",
       department: "",
       password: "",
     },
     onSubmit: ({ value }) =>
       createUser.mutate({
         ...value,
+        level: value.role === "STUDENT" && value.level ? Number(value.level) : null,
         department: value.department ? Number(value.department) : null,
         password: value.password || undefined,
       }),
@@ -101,8 +114,23 @@ export function AdminSetup() {
     onSubmit: ({ value }) => createSession.mutate(value),
   });
   const semesterForm = useForm({
-    defaultValues: { session: "", name: "FIRST", is_active: false },
-    onSubmit: ({ value }) => createSemester.mutate({ ...value, session: Number(value.session) }),
+    defaultValues: {
+      session: "",
+      name: "FIRST",
+      is_active: false,
+      registration_open: true,
+      registration_deadline: "",
+      min_credit_units: "12",
+      max_credit_units: "24",
+    },
+    onSubmit: ({ value }) =>
+      createSemester.mutate({
+        ...value,
+        session: Number(value.session),
+        registration_deadline: value.registration_deadline || null,
+        min_credit_units: Number(value.min_credit_units),
+        max_credit_units: Number(value.max_credit_units),
+      }),
   });
   const enrollmentForm = useForm({
     defaultValues: { student: "", course: "", semester: "" },
@@ -115,6 +143,7 @@ export function AdminSetup() {
   });
 
   const students = users.data?.filter((user) => user.role === "STUDENT") ?? [];
+  const lecturers = users.data?.filter((user) => user.role === "LECTURER") ?? [];
 
   return (
     <div className="space-y-6">
@@ -173,9 +202,19 @@ export function AdminSetup() {
                   </div>
                 )} />
               </div>
-              <userForm.Field name="password" children={(field) => (
-                <div className="space-y-2"><Label>Temporary password</Label><Input type="password" value={field.state.value} onChange={(e) => field.handleChange(e.target.value)} placeholder="Leave blank for default" /></div>
-              )} />
+              <div className="grid grid-cols-2 gap-3">
+                <userForm.Field name="level" children={(field) => (
+                  <div className="space-y-2">
+                    <Label>Student level</Label>
+                    <select className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={field.state.value} onChange={(e) => field.handleChange(e.target.value)}>
+                      <option value="100">100</option><option value="200">200</option><option value="300">300</option><option value="400">400</option><option value="500">500</option>
+                    </select>
+                  </div>
+                )} />
+                <userForm.Field name="password" children={(field) => (
+                  <div className="space-y-2"><Label>Temporary password</Label><Input type="password" value={field.state.value} onChange={(e) => field.handleChange(e.target.value)} placeholder="Leave blank for default" /></div>
+                )} />
+              </div>
               <Button type="submit" disabled={createUser.isPending}>Create user</Button>
             </form>
           </CardContent>
@@ -228,8 +267,24 @@ export function AdminSetup() {
                     </select>
                   </div>
                 )} />
+                <semesterForm.Field name="registration_deadline" children={(field) => (
+                  <div className="space-y-2"><Label>Registration deadline</Label><Input type="date" value={field.state.value} onChange={(e) => field.handleChange(e.target.value)} /></div>
+                )} />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <semesterForm.Field name="min_credit_units" children={(field) => (
+                  <div className="space-y-2"><Label>Min units</Label><Input type="number" value={field.state.value} onChange={(e) => field.handleChange(e.target.value)} /></div>
+                )} />
+                <semesterForm.Field name="max_credit_units" children={(field) => (
+                  <div className="space-y-2"><Label>Max units</Label><Input type="number" value={field.state.value} onChange={(e) => field.handleChange(e.target.value)} /></div>
+                )} />
+              </div>
+              <div className="flex flex-wrap gap-6">
                 <semesterForm.Field name="is_active" children={(field) => (
-                  <label className="flex items-end gap-2 pb-2 text-sm"><Input type="checkbox" className="w-4" checked={field.state.value} onChange={(e) => field.handleChange(e.target.checked)} /> Active</label>
+                  <label className="flex items-center gap-2 text-sm"><Input type="checkbox" className="w-4" checked={field.state.value} onChange={(e) => field.handleChange(e.target.checked)} /> Active semester</label>
+                )} />
+                <semesterForm.Field name="registration_open" children={(field) => (
+                  <label className="flex items-center gap-2 text-sm"><Input type="checkbox" className="w-4" checked={field.state.value} onChange={(e) => field.handleChange(e.target.checked)} /> Registration open</label>
                 )} />
               </div>
               <Button type="submit" disabled={createSemester.isPending}>Create semester</Button>
@@ -295,6 +350,12 @@ export function AdminSetup() {
               <departmentForm.Field name="code" children={(field) => (
                 <div className="space-y-2"><Label>Department code</Label><Input value={field.state.value} onChange={(e) => field.handleChange(e.target.value)} placeholder="CSC" /></div>
               )} />
+              <departmentForm.Field name="college" children={(field) => (
+                <div className="space-y-2"><Label>College</Label><Input value={field.state.value} onChange={(e) => field.handleChange(e.target.value)} placeholder="BASIC SCIENCES" /></div>
+              )} />
+              <departmentForm.Field name="programme" children={(field) => (
+                <div className="space-y-2"><Label>Programme</Label><Input value={field.state.value} onChange={(e) => field.handleChange(e.target.value)} placeholder="BSc. COMPUTER SCIENCE" /></div>
+              )} />
               <Button type="submit" disabled={createDepartment.isPending} className="col-span-2">Create department</Button>
             </form>
             <form
@@ -328,15 +389,34 @@ export function AdminSetup() {
                   </div>
                 )} />
               </div>
-              <courseForm.Field name="department" children={(field) => (
-                <div className="space-y-2">
-                  <Label>Department</Label>
-                  <select className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={field.state.value} onChange={(e) => field.handleChange(e.target.value)}>
-                    <option value="">Select department</option>
-                    {departments.data?.map((department) => <option key={department.id} value={department.id}>{department.code}</option>)}
-                  </select>
-                </div>
-              )} />
+              <div className="grid grid-cols-3 gap-3">
+                <courseForm.Field name="course_type" children={(field) => (
+                  <div className="space-y-2">
+                    <Label>Course status</Label>
+                    <select className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={field.state.value} onChange={(e) => field.handleChange(e.target.value)}>
+                      <option value="CORE">CORE/COMPULSORY</option><option value="ELECTIVE">ELECTIVE</option>
+                    </select>
+                  </div>
+                )} />
+                <courseForm.Field name="department" children={(field) => (
+                  <div className="space-y-2">
+                    <Label>Department</Label>
+                    <select className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={field.state.value} onChange={(e) => field.handleChange(e.target.value)}>
+                      <option value="">Select department</option>
+                      {departments.data?.map((department) => <option key={department.id} value={department.id}>{department.code}</option>)}
+                    </select>
+                  </div>
+                )} />
+                <courseForm.Field name="lecturer" children={(field) => (
+                  <div className="space-y-2">
+                    <Label>Lecturer</Label>
+                    <select className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={field.state.value} onChange={(e) => field.handleChange(e.target.value)}>
+                      <option value="">Unassigned</option>
+                      {lecturers.map((lecturer) => <option key={lecturer.id} value={lecturer.id}>{lecturer.identifier}</option>)}
+                    </select>
+                  </div>
+                )} />
+              </div>
               <Button type="submit" disabled={createCourse.isPending}>Create course</Button>
             </form>
           </CardContent>
