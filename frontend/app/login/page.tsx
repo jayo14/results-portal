@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { MaterialIcon } from "@/components/ui/material-icon";
 import { api } from "@/lib/api";
 import { homeForRole, useAuthStore } from "@/lib/auth-store";
 import type { User } from "@/lib/types";
@@ -32,10 +33,18 @@ export default function LoginPage() {
   });
 
   return (
-    <main className="flex min-h-screen items-center justify-center px-4">
-      <Card className="w-full max-w-md">
-        <CardHeader>
-          <CardTitle className="text-2xl">Results Portal</CardTitle>
+    <main className="flex min-h-screen items-center justify-center bg-muted/30 px-4">
+      <Card className="w-full max-w-md shadow-sm">
+        <CardHeader className="space-y-2">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+              <MaterialIcon name="school" filled className="text-[22px]" />
+            </div>
+            <div>
+              <CardTitle className="text-2xl">Results Portal</CardTitle>
+              <p className="text-xs text-muted-foreground">University Academic Records</p>
+            </div>
+          </div>
           <p className="text-sm text-muted-foreground">Sign in with your matric number, staff ID, or email.</p>
         </CardHeader>
         <CardContent>
@@ -85,7 +94,8 @@ export default function LoginPage() {
               )}
             />
             {error ? <p className="text-sm text-destructive">{error}</p> : null}
-            <Button type="submit" className="w-full">
+            <Button type="submit" className="w-full gap-2">
+              <MaterialIcon name="login" className="text-[18px]" />
               Sign in
             </Button>
           </form>
