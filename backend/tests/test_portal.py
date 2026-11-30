@@ -203,3 +203,85 @@ def test_admin_summary_and_audit_logs(enrollment, lecturer, admin_user):
     assert logs_res.status_code == 200
     assert len(logs_res.json()) == 1
     assert logs_res.json()[0]["course_code"] == "CSC 311"
+
+
+def test_student_course_registration_and_grouped_transcript(department, semester, lecturer, student, admin_user):
+    student.department = department
+    student.level = 300
+    student.save(update_fields=["department", "level"])
+    semester.min_credit_units = 2
+    semester.max_credit_units = 6
+    semester.save(update_fields=["min_credit_units", "max_credit_units"])
+
+    c1 = Course.objects.create(
+        code="CSC 301",
+        title="Data Structures",
+        credit_unit=3,
+        level=300,
+        semester_type=Semester.Name.FIRST,
+        course_type=Course.CourseType.CORE,
+        department=department,
+        lecturer=lecturer,
+    )
+    c2 = Course.objects.create(
+        code="CSC 309",
+        title="Artificial Intelligence",
+        credit_unit=2,
+        level=300,
+        semester_type=Semester.Name.FIRST,
+        course_type=Course.CourseType.ELECTIVE,
+        department=department,
+        lecturer=lecturer,
+    )
+
+    client = auth_client(student)
+    get_res = client.get("/api/student/registration/")
+    assert get_res.status_code == 200
+    assert len(get_res.json()["available_courses"]) == 2
+    assert get_res.json()["total_units"] == 0
+
+    post_res = client.post("/api/student/registration/", {"course_ids": [c1.id, c2.id]}, format="json")
+    assert post_res.status_code == 200
+    assert post_res.json()["total_units"] == 5
+    assert len(post_res.json()["registered_courses"]) == 2
+
+    history_res = client.get("/api/student/registration/history/")
+    assert history_res.status_code == 200
+    assert len(history_res.json()) == 1
+    assert history_res.json()[0]["total_units"] == 5
+
+    # Lecturer enters scores, submits, and admin publishes
+    r1 = Result.objects.get(enrollment__student=student, enrollment__course=c1)
+    r2 = Result.objects.get(enrollment__student=student, enrollment__course=c2)
+    update_result_scores(r1, Decimal("25"), Decimal("50"), lecturer)
+    update_result_scores(r2, Decimal("20"), Decimal("42"), lecturer)
+
+    # Student cannot drop course once scores are entered
+    drop_res = client.post("/api/student/registration/", {"course_ids": [c2.id]}, format="json")
+    assert drop_res.status_code == 400
+
+    assert auth_client(lecturer).post(f"/api/lecturer/courses/{c1.id}/submit/").status_code == 200
+    assert auth_client(lecturer).post(f"/api/lecturer/courses/{c2.id}/submit/").status_code == 200
+    assert auth_client(admin_user).post(f"/api/admin/courses/{c1.id}/publish/").status_code == 200
+    assert auth_client(admin_user).post(f"/api/admin/courses/{c2.id}/publish/").status_code == 200
+
+    transcript_res = client.get("/api/student/transcript/")
+    assert transcript_res.status_code == 200
+    payload = transcript_res.json()
+    assert len(payload["groups"]) == 1
+    group = payload["groups"][0]
+    assert group["total_units"] == 5
+    assert group["total_points"] == "23.00"
+    assert group["gpa"] == "4.60"
+    assert group["academic_standing"] == "Good Standing"
+
+
+def test_user_can_change_password(student):
+    res = auth_client(student).post(
+        "/api/auth/change-password/",
+        {"current_password": "Pass12345!", "new_password": "newsecret123"},
+        format="json",
+    )
+    assert res.status_code == 200
+    student.refresh_from_db()
+    assert student.check_password("newsecret123")
